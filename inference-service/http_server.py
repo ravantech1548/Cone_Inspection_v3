@@ -18,7 +18,8 @@ CORS(app)
 
 # Global model instance
 MODEL = None
-MODEL_PATH = os.getenv("MODEL_PATH", "./models/best.pt")
+# Switched to Medium model for better feature extraction (was yolov8n-cls.pt)
+MODEL_PATH = os.getenv("MODEL_PATH", "./models/yolov8m-cls.pt")
 
 def load_model():
     """Load the YOLO model once at startup."""
@@ -59,9 +60,10 @@ def model_info():
     """Get model information including class names."""
     try:
         model = load_model()
+        library = load_pattern_library() # Ensure library is loaded
         
-        if PATTERN_LIBRARY:
-            classes = list(PATTERN_LIBRARY.keys())
+        if library:
+            classes = list(library.keys())
             class_mapping = {str(i): k for i, k in enumerate(classes)}
         else:
             classes = list(model.names.values())
@@ -75,6 +77,7 @@ def model_info():
             "class_mapping": class_mapping
         })
     except Exception as e:
+        print(f"Error in model_info: {e}")
         return jsonify({"error": str(e)}), 500
 
     except Exception as e:
@@ -104,8 +107,10 @@ def load_pattern_library():
                 print(f"⚠️ Pattern library not found at {PATTERN_LIBRARY_PATH}")
                 PATTERN_LIBRARY = {}
         except Exception as e:
-            print(f"ERROR loading pattern library: {e}")
-            PATTERN_LIBRARY = {}
+            print(f"CRITICAL ERROR loading pattern library: {e}")
+            # Do NOT return empty dict if file exists but failed to load. 
+            # This prevents overwriting existing data with empty dict.
+            raise e
     return PATTERN_LIBRARY
 
 @app.route('/api/classify', methods=['POST'])
@@ -147,9 +152,11 @@ def classify():
         highest_score = 0.0
         
         if library:
+            print(f"[INFERENCE] Comparing {image_path} against {len(library)} patterns:")
             for pattern_name, ref_vector in library.items():
                 # Ensure ref_vector is 2D
                 score = cosine_similarity(test_vector, ref_vector.reshape(1, -1))[0][0]
+                print(f"  - {pattern_name}: {score:.4f}")
                 if score > highest_score:
                     highest_score = float(score)
                     best_match = pattern_name
@@ -181,6 +188,74 @@ def classify():
 
     except Exception as e:
         print(f"[INFERENCE] Error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+@app.route('/api/register-pattern', methods=['POST'])
+def register_pattern():
+    """
+    Register a new pattern by processing sample images.
+    Input: { "pattern_name": "Name", "image_paths": ["/path/to/img1.jpg", ...] }
+    """
+    try:
+        data = request.json
+        pattern_name = data.get('pattern_name')
+        image_paths = data.get('image_paths', [])
+        
+        if not pattern_name or not image_paths:
+            return jsonify({"error": "Missing pattern_name or image_paths"}), 400
+            
+        print(f"🔄 Processing {len(image_paths)} samples for: {pattern_name}")
+        
+        model = load_model()
+        vectors = []
+        
+        for img_path in image_paths:
+            # Resolve path if relative (assuming relative to project root or similar logic as before)
+            if not (os.path.isabs(img_path) and os.path.exists(img_path)):
+                script_dir = os.path.dirname(os.path.abspath(__file__))
+                project_root = os.path.dirname(script_dir)
+                if not os.path.isabs(img_path):
+                    img_path = os.path.join(project_root, img_path)
+
+            if not os.path.exists(img_path):
+                print(f"⚠️ Image not found: {img_path}, skipping.")
+                continue
+                
+            # Extract embedding
+            results = model.embed(img_path)
+            # Take the first result's embedding
+            vector = results[0].cpu().numpy().flatten()
+            vectors.append(vector)
+            
+        if not vectors:
+            return jsonify({"error": "No valid features extracted from provided images"}), 400
+            
+        if not vectors:
+            return jsonify({"error": "No valid features extracted from provided images"}), 400
+            
+        # Compute mean vector
+        mean_vector = np.mean(vectors, axis=0)
+        
+        # Force reload from disk to ensure we have the latest data and are not overwriting with stale memory
+        global PATTERN_LIBRARY
+        PATTERN_LIBRARY = None
+        library = load_pattern_library()
+        
+        library[pattern_name] = mean_vector
+        
+        # Save to disk
+        np.save(PATTERN_LIBRARY_PATH, library)
+        print(f"✅ Success! '{pattern_name}' registered with mean vector.")
+        
+        return jsonify({
+            "status": "success", 
+            "message": f"Registered pattern '{pattern_name}' with {len(vectors)} samples.",
+            "pattern_name": pattern_name,
+            "samples_processed": len(vectors)
+        })
+        
+    except Exception as e:
+        print(f"ERROR registering pattern: {e}")
         return jsonify({"error": str(e)}), 500
 
 if __name__ == '__main__':

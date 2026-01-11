@@ -7,6 +7,8 @@ const ReferencesPage = () => {
   const [selectedClass, setSelectedClass] = useState('');
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [newPatternName, setNewPatternName] = useState('');
+  const [patternFiles, setPatternFiles] = useState([]);
 
   useEffect(() => {
     loadReferences();
@@ -17,14 +19,14 @@ const ReferencesPage = () => {
       // Get model classes from YOLO model
       const modelData = await api.get('/model/classes');
       const modelClasses = modelData.classes || [];
-      
+
       // Get uploaded reference images
       const refData = await api.get('/references');
       setReferences(refData.references || []);
-      
+
       // Use model classes as the source of truth
       setClasses(modelClasses);
-      
+
       // Auto-create folders for model classes
       for (const className of modelClasses) {
         try {
@@ -33,7 +35,7 @@ const ReferencesPage = () => {
           // Ignore if already exists
         }
       }
-      
+
       // Auto-select first class if none selected
       if (modelClasses.length > 0 && !selectedClass) {
         setSelectedClass(modelClasses[0]);
@@ -57,16 +59,16 @@ const ReferencesPage = () => {
     try {
       const formData = new FormData();
       files.forEach(file => formData.append('files', file));
-      
+
       const token = localStorage.getItem('token');
       const response = await fetch(`/api/references/upload?class=${selectedClass}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData
       });
-      
+
       if (!response.ok) throw new Error('Upload failed');
-      
+
       setFiles([]);
       loadReferences();
     } catch (error) {
@@ -76,7 +78,7 @@ const ReferencesPage = () => {
 
   const handleDelete = async (className, filename) => {
     if (!confirm(`Delete ${filename}?`)) return;
-    
+
     try {
       await api.delete(`/references/${className}/${filename}`);
       loadReferences();
@@ -85,7 +87,50 @@ const ReferencesPage = () => {
     }
   };
 
-  const filteredReferences = selectedClass 
+  const handlePatternFilesSelect = (e) => {
+    setPatternFiles(Array.from(e.target.files));
+  };
+
+  const handleRegisterPattern = async () => {
+    if (!newPatternName || patternFiles.length === 0) return;
+
+    try {
+      setLoading(true);
+      const formData = new FormData();
+      formData.append('patternName', newPatternName);
+      patternFiles.forEach(file => formData.append('files', file));
+
+      const token = localStorage.getItem('token');
+      // Note: we can't use api.post for formData easily without Refactoring api.js or manual fetch
+      // But looking at api.uploadFiles, it sends to /images/upload.
+      // We will use raw fetch here for simplicity as we did in handleUpload
+
+      const response = await fetch('/api/model/register', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Registration failed');
+      }
+
+      const result = await response.json();
+      alert(`Success! ${result.message}`);
+
+      setNewPatternName('');
+      setPatternFiles([]);
+      loadReferences(); // Reload to see new class
+
+    } catch (error) {
+      alert(`Registration failed: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const filteredReferences = selectedClass
     ? references.filter(r => r.class === selectedClass)
     : references;
 
@@ -114,7 +159,7 @@ const ReferencesPage = () => {
               <option key={cls} value={cls}>{cls}</option>
             ))}
           </select>
-          
+
           <input
             type="file"
             multiple
@@ -122,7 +167,7 @@ const ReferencesPage = () => {
             onChange={handleFileSelect}
             disabled={!selectedClass}
           />
-          
+
           {files.length > 0 && (
             <div>
               <p>{files.length} files selected</p>
@@ -130,13 +175,44 @@ const ReferencesPage = () => {
             </div>
           )}
         </div>
+
+        <div className="register-pattern-box" style={{ marginTop: '20px', padding: '15px', border: '1px solid #ddd', borderRadius: '8px', backgroundColor: '#f9f9f9' }}>
+          <h3>🆕 Register New Pattern</h3>
+          <p>Add a new cone pattern by uploading samples (min 3 recommended).</p>
+
+          <input
+            type="text"
+            placeholder="New Pattern Name (e.g., Blue_Striped)"
+            value={newPatternName}
+            onChange={(e) => setNewPatternName(e.target.value)}
+            style={{ display: 'block', width: '100%', marginBottom: '10px', padding: '8px' }}
+          />
+
+          <input
+            type="file"
+            multiple
+            accept="image/jpeg,image/png"
+            onChange={handlePatternFilesSelect}
+            style={{ display: 'block', marginBottom: '10px' }}
+          />
+
+          {patternFiles.length > 0 && (
+            <button
+              onClick={handleRegisterPattern}
+              disabled={loading || !newPatternName}
+              style={{ backgroundColor: '#28a745', color: 'white', border: 'none', padding: '10px 20px', cursor: 'pointer', borderRadius: '4px' }}
+            >
+              {loading ? 'Processing...' : `Register '${newPatternName}'`}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="references-gallery">
         <h3>Reference Images</h3>
-        
+
         <div className="class-tabs">
-          <button 
+          <button
             onClick={() => setSelectedClass('')}
             className={!selectedClass ? 'active' : ''}
           >
@@ -160,7 +236,7 @@ const ReferencesPage = () => {
               <div className="reference-info">
                 <span className="class-badge">{ref.class}</span>
                 <span className="filename">{ref.filename}</span>
-                <button 
+                <button
                   onClick={() => handleDelete(ref.class, ref.filename)}
                   className="btn-delete"
                 >
