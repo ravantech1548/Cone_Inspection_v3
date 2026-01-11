@@ -22,44 +22,44 @@ const InspectionPage = () => {
   const [loading, setLoading] = useState(true);
   const [useCanvasPreview, setUseCanvasPreview] = useState(false);
   const [videoDimensions, setVideoDimensions] = useState({ width: 0, height: 0 });
-  
+
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const previewCanvasRef = useRef(null);
   const readinessTimeoutRef = useRef(null);
   const previewAnimationRef = useRef(null);
   const imageCaptureRef = useRef(null);
-  
+
   const navigate = useNavigate();
 
   // --- CROP OVERLAY COMPONENT ---
   // Visual indicator showing the rectangle region that will be captured
   const CropOverlay = ({ sourceWidth, sourceHeight }) => {
     if (!sourceWidth || !sourceHeight || sourceWidth === 0 || sourceHeight === 0) return null;
-    
+
     // Calculate crop dimensions and position (same logic as captureImage)
     let cropWidth = CAMERA_CONFIG.CROP_WIDTH;
     let cropHeight = CAMERA_CONFIG.CROP_HEIGHT;
-    
+
     // Clamp to valid ranges
     if (cropWidth < CAMERA_CONFIG.MIN_CROP_WIDTH) cropWidth = CAMERA_CONFIG.MIN_CROP_WIDTH;
     if (cropHeight < CAMERA_CONFIG.MIN_CROP_HEIGHT) cropHeight = CAMERA_CONFIG.MIN_CROP_HEIGHT;
     if (cropWidth > CAMERA_CONFIG.MAX_CROP_WIDTH) cropWidth = CAMERA_CONFIG.MAX_CROP_WIDTH;
     if (cropHeight > CAMERA_CONFIG.MAX_CROP_HEIGHT) cropHeight = CAMERA_CONFIG.MAX_CROP_HEIGHT;
-    
+
     // Ensure crop doesn't exceed source dimensions
     if (cropWidth > sourceWidth) cropWidth = sourceWidth;
     if (cropHeight > sourceHeight) cropHeight = sourceHeight;
-    
+
     const cropX = (sourceWidth - cropWidth) / 2;
     const cropY = (sourceHeight - cropHeight) / 2;
-    
+
     // Calculate overlay position as percentage (for responsive display)
     const leftPercent = (cropX / sourceWidth) * 100;
     const topPercent = (cropY / sourceHeight) * 100;
     const widthPercent = (cropWidth / sourceWidth) * 100;
     const heightPercent = (cropHeight / sourceHeight) * 100;
-    
+
     return (
       <div
         style={{
@@ -123,25 +123,25 @@ const InspectionPage = () => {
       console.debug('[Camera] Attaching stream to video element');
       const videoEl = videoRef.current;
       videoEl.srcObject = stream;
-      
+
       videoEl.play()
         .then(() => {
-            console.debug('[Camera] Video playing successfully');
-            // Update dimensions when video is ready
-            const updateDimensions = () => {
-              if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
-                setVideoDimensions({ width: videoEl.videoWidth, height: videoEl.videoHeight });
-              }
-            };
-            videoEl.addEventListener('loadedmetadata', updateDimensions);
-            updateDimensions();
-            markCameraReady();
+          console.debug('[Camera] Video playing successfully');
+          // Update dimensions when video is ready
+          const updateDimensions = () => {
+            if (videoEl.videoWidth > 0 && videoEl.videoHeight > 0) {
+              setVideoDimensions({ width: videoEl.videoWidth, height: videoEl.videoHeight });
+            }
+          };
+          videoEl.addEventListener('loadedmetadata', updateDimensions);
+          updateDimensions();
+          markCameraReady();
         })
         .catch(err => {
-            console.error('[Camera] Play error:', err);
-            // If standard video fails, try the fallback
-            setCameraError('Video play failed. Attempting snapshot mode...');
-            setUseCanvasPreview(true); 
+          console.error('[Camera] Play error:', err);
+          // If standard video fails, try the fallback
+          setCameraError('Video play failed. Attempting snapshot mode...');
+          setUseCanvasPreview(true);
         });
 
     } else if (useCanvasPreview && previewCanvasRef.current) {
@@ -159,7 +159,7 @@ const InspectionPage = () => {
       const modelClasses = modelData.classes || [];
       const refData = await api.get('/references/list').catch(() => ({ references: [] }));
       const uploadedRefs = refData.references || [];
-      
+
       const classSamples = modelClasses.map(className => {
         const uploadedRef = uploadedRefs.find(ref => ref.class === className);
         return {
@@ -201,48 +201,48 @@ const InspectionPage = () => {
   };
 
   const startSnapshotLoop = (mediaStream) => {
-     // This logic is now called by the useEffect when useCanvasPreview is true
-     stopPreviewLoop();
+    // This logic is now called by the useEffect when useCanvasPreview is true
+    stopPreviewLoop();
 
-     // Check if ImageCapture is supported
-     if (!('ImageCapture' in window)) {
-        setCameraError('Live preview not supported. You can still capture images blindly.');
-        return;
-     }
+    // Check if ImageCapture is supported
+    if (!('ImageCapture' in window)) {
+      setCameraError('Live preview not supported. You can still capture images blindly.');
+      return;
+    }
 
-     const [track] = mediaStream.getVideoTracks();
-     if (!track) return;
+    const [track] = mediaStream.getVideoTracks();
+    if (!track) return;
 
-     try {
-       const imageCapture = new ImageCapture(track);
-       imageCaptureRef.current = imageCapture;
-       
-       const drawFrame = async () => {
-         if (!previewCanvasRef.current || !imageCaptureRef.current) return;
-         try {
-           const bitmap = await imageCapture.grabFrame();
-           const canvas = previewCanvasRef.current;
-           // Check if canvas still exists (user might have navigated away)
-           if (canvas) {
-               const ctx = canvas.getContext('2d');
-               canvas.width = bitmap.width;
-               canvas.height = bitmap.height;
-               ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-               // Update dimensions for overlay
-               setVideoDimensions({ width: bitmap.width, height: bitmap.height });
-               if (!cameraReady) markCameraReady();
-           }
-         } catch (err) {
-           // Ignore insignificant errors during loop
-         }
-         previewAnimationRef.current = requestAnimationFrame(drawFrame);
-       };
+    try {
+      const imageCapture = new ImageCapture(track);
+      imageCaptureRef.current = imageCapture;
 
-       drawFrame();
-     } catch (error) {
-       console.error('ImageCapture init error:', error);
-       setCameraError('Preview failed. Please check connection.');
-     }
+      const drawFrame = async () => {
+        if (!previewCanvasRef.current || !imageCaptureRef.current) return;
+        try {
+          const bitmap = await imageCapture.grabFrame();
+          const canvas = previewCanvasRef.current;
+          // Check if canvas still exists (user might have navigated away)
+          if (canvas) {
+            const ctx = canvas.getContext('2d');
+            canvas.width = bitmap.width;
+            canvas.height = bitmap.height;
+            ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            // Update dimensions for overlay
+            setVideoDimensions({ width: bitmap.width, height: bitmap.height });
+            if (!cameraReady) markCameraReady();
+          }
+        } catch (err) {
+          // Ignore insignificant errors during loop
+        }
+        previewAnimationRef.current = requestAnimationFrame(drawFrame);
+      };
+
+      drawFrame();
+    } catch (error) {
+      console.error('ImageCapture init error:', error);
+      setCameraError('Preview failed. Please check connection.');
+    }
   };
 
   const handleSelectGoodClass = (className) => {
@@ -304,7 +304,7 @@ const InspectionPage = () => {
       console.debug('[Camera] Requesting access...');
       let mediaStream;
       try {
-        mediaStream = await navigator.mediaDevices.getUserMedia({ 
+        mediaStream = await navigator.mediaDevices.getUserMedia({
           video: videoConstraints,
           audio: false
         });
@@ -333,8 +333,8 @@ const InspectionPage = () => {
       // Set a fallback timeout in case the video never plays
       readinessTimeoutRef.current = setTimeout(() => {
         if (!cameraReady) {
-            console.warn('[Camera] Timeout reached, forcing snapshot mode');
-            setUseCanvasPreview(true); // This will trigger the fallback effect
+          console.warn('[Camera] Timeout reached, forcing snapshot mode');
+          setUseCanvasPreview(true); // This will trigger the fallback effect
         }
       }, 8000);
 
@@ -364,8 +364,8 @@ const InspectionPage = () => {
   const captureImage = () => {
     const canvas = canvasRef.current;
     if (!canvas) {
-        // Create a temporary canvas if ref is missing
-        return;
+      // Create a temporary canvas if ref is missing
+      return;
     }
 
     // Determine dimensions and source
@@ -374,24 +374,24 @@ const InspectionPage = () => {
     let sourceHeight = 0;
 
     if (useCanvasPreview && previewCanvasRef.current) {
-        source = previewCanvasRef.current;
-        sourceWidth = source.width;
-        sourceHeight = source.height;
+      source = previewCanvasRef.current;
+      sourceWidth = source.width;
+      sourceHeight = source.height;
     } else if (videoRef.current) {
-        source = videoRef.current;
-        sourceWidth = source.videoWidth;
-        sourceHeight = source.videoHeight;
+      source = videoRef.current;
+      sourceWidth = source.videoWidth;
+      sourceHeight = source.videoHeight;
     }
 
     if (!source || sourceWidth === 0 || sourceHeight === 0) {
-        alert('Camera not ready for capture');
-        return;
+      alert('Camera not ready for capture');
+      return;
     }
 
     // Calculate crop dimensions and position (center rectangle)
     let cropWidth = CAMERA_CONFIG.CROP_WIDTH;
     let cropHeight = CAMERA_CONFIG.CROP_HEIGHT;
-    
+
     // Clamp crop dimensions to valid range
     if (cropWidth < CAMERA_CONFIG.MIN_CROP_WIDTH) {
       console.warn(`[Camera] Crop width ${cropWidth} is too small, using minimum ${CAMERA_CONFIG.MIN_CROP_WIDTH}`);
@@ -409,7 +409,7 @@ const InspectionPage = () => {
       console.warn(`[Camera] Crop height ${cropHeight} is too large, using maximum ${CAMERA_CONFIG.MAX_CROP_HEIGHT}`);
       cropHeight = CAMERA_CONFIG.MAX_CROP_HEIGHT;
     }
-    
+
     // Ensure crop dimensions don't exceed source dimensions
     if (cropWidth > sourceWidth) {
       console.warn(`[Camera] Crop width ${cropWidth} exceeds image width ${sourceWidth}, using ${sourceWidth}`);
@@ -431,7 +431,7 @@ const InspectionPage = () => {
     canvas.width = cropWidth;
     canvas.height = cropHeight;
     const ctx = canvas.getContext('2d');
-    
+
     // Draw the cropped rectangle from the center of the source
     ctx.drawImage(
       source,
@@ -461,14 +461,14 @@ const InspectionPage = () => {
   const classifyImage = async (imageBlob) => {
     setClassifying(true);
     setResult(null);
-    
+
     try {
       if (!imageBlob) throw new Error('Invalid image data');
-      
+
       let batchId = currentBatchId;
       if (!batchId) {
-        const batch = await api.post('/batches', { 
-          name: `Inspection ${formatLocalDateTime(new Date())}` 
+        const batch = await api.post('/batches', {
+          name: `Inspection ${formatLocalDateTime(new Date())}`
         });
         batchId = batch.id;
         setCurrentBatchId(batchId);
@@ -476,10 +476,10 @@ const InspectionPage = () => {
           selectedGoodClass: selectedGoodClass
         });
       }
-      
+
       const formData = new FormData();
       formData.append('file', imageBlob, imageBlob.name || 'capture.jpg');
-      
+
       const token = localStorage.getItem('token');
       const uploadResponse = await fetch(
         `/api/inspection/classify-and-save?batchId=${batchId}&selectedGoodClass=${selectedGoodClass}`,
@@ -489,19 +489,19 @@ const InspectionPage = () => {
           body: formData
         }
       );
-      
+
       if (!uploadResponse.ok) throw new Error('Classification failed');
-      
+
       const classificationResult = await uploadResponse.json();
       const finalResult = {
         ...classificationResult,
         selectedGoodClass,
         timestamp: new Date().toISOString()
       };
-      
+
       setResult(finalResult);
       setBatchResults(prev => [...prev, finalResult]);
-      
+
     } catch (error) {
       console.error('Classification error:', error);
       alert(`Error: ${error.message}`);
@@ -540,16 +540,16 @@ const InspectionPage = () => {
         </div>
       );
     }
-    
+
     return (
       <div className="inspection-page">
         <h1>Select Acceptable Cone Tip</h1>
         <p>Choose which cone tip type is GOOD.</p>
-        
+
         <div className="reference-selection">
           {references.map((ref) => (
-            <div 
-              key={ref.class} 
+            <div
+              key={ref.class}
               className={`reference-option ${!ref.hasImage ? 'no-image' : ''} ${selectedGoodClass === ref.class ? 'selected' : ''}`}
               onClick={() => handleSelectGoodClass(ref.class)}
             >
@@ -567,7 +567,7 @@ const InspectionPage = () => {
             </div>
           ))}
         </div>
-        
+
         {selectedGoodClass && (
           <div className="confirm-selection">
             <button onClick={handleConfirmSelection} className="btn-confirm">
@@ -582,9 +582,18 @@ const InspectionPage = () => {
   return (
     <div className="inspection-page">
       <div className="inspection-header">
-        <div>
-          <h1>Inspection Mode</h1>
-          <p>Target: <strong>{selectedGoodClass?.replace(/_/g, ' ')}</strong> <button onClick={changeGoodClass} className="btn-secondary">Change</button></p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+          {selectedGoodClass && references.find(r => r.class === selectedGoodClass)?.path && (
+            <img
+              src={references.find(r => r.class === selectedGoodClass).path}
+              alt="Target"
+              style={{ width: '50px', height: '50px', objectFit: 'cover', borderRadius: '4px', border: '2px solid #28a745' }}
+            />
+          )}
+          <div>
+            <h1>Inspection Mode</h1>
+            <p>Target: <strong>{selectedGoodClass?.replace(/_/g, ' ')}</strong> <button onClick={changeGoodClass} className="btn-secondary">Change</button></p>
+          </div>
         </div>
         <div className="mode-toggle">
           <button onClick={() => { setMode('camera'); startCamera(); }} className={mode === 'camera' ? 'active' : ''}>📷 Camera</button>
@@ -596,14 +605,14 @@ const InspectionPage = () => {
         {mode === 'camera' && (
           <div className="camera-section">
             <div className="camera-toolbar">
-                <select 
-                    value={selectedCameraId} 
-                    onChange={(e) => setSelectedCameraId(e.target.value)}
-                    disabled={availableCameras.length === 0}
-                >
-                    {availableCameras.map(c => <option key={c.deviceId} value={c.deviceId}>{c.label || c.deviceId.slice(0,5)}</option>)}
-                </select>
-                <button onClick={refreshCameras}>🔄</button>
+              <select
+                value={selectedCameraId}
+                onChange={(e) => setSelectedCameraId(e.target.value)}
+                disabled={availableCameras.length === 0}
+              >
+                {availableCameras.map(c => <option key={c.deviceId} value={c.deviceId}>{c.label || c.deviceId.slice(0, 5)}</option>)}
+              </select>
+              <button onClick={refreshCameras}>🔄</button>
             </div>
 
             {cameraError && <p className="camera-error">⚠️ {cameraError}</p>}
@@ -615,37 +624,37 @@ const InspectionPage = () => {
             ) : (
               <>
                 <div className="video-container" style={{ position: 'relative', minHeight: '300px', backgroundColor: '#000', display: 'inline-block' }}>
-                    {/* VIDEO MODE */}
-                    {!useCanvasPreview && (
-                        <video 
-                            ref={videoRef} 
-                            autoPlay 
-                            playsInline
-                            muted
-                            style={{ width: '100%', maxWidth: '640px', display: 'block' }}
-                        />
-                    )}
+                  {/* VIDEO MODE */}
+                  {!useCanvasPreview && (
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      style={{ width: '100%', maxWidth: '640px', display: 'block' }}
+                    />
+                  )}
 
-                    {/* CANVAS FALLBACK MODE */}
-                    {useCanvasPreview && (
-                        <canvas 
-                            ref={previewCanvasRef}
-                            className="camera-preview"
-                            style={{ width: '100%', maxWidth: '640px', display: 'block' }}
-                        />
-                    )}
-                    
-                    {/* CROP AREA OVERLAY - Shows the rectangle region that will be captured */}
-                    {videoDimensions.width > 0 && videoDimensions.height > 0 && (
-                      <CropOverlay 
-                        sourceWidth={videoDimensions.width}
-                        sourceHeight={videoDimensions.height}
-                      />
-                    )}
+                  {/* CANVAS FALLBACK MODE */}
+                  {useCanvasPreview && (
+                    <canvas
+                      ref={previewCanvasRef}
+                      className="camera-preview"
+                      style={{ width: '100%', maxWidth: '640px', display: 'block' }}
+                    />
+                  )}
+
+                  {/* CROP AREA OVERLAY - Shows the rectangle region that will be captured */}
+                  {videoDimensions.width > 0 && videoDimensions.height > 0 && (
+                    <CropOverlay
+                      sourceWidth={videoDimensions.width}
+                      sourceHeight={videoDimensions.height}
+                    />
+                  )}
                 </div>
 
                 <canvas ref={canvasRef} style={{ display: 'none' }} />
-                
+
                 {!capturedImage && (
                   <button onClick={captureImage} className="btn-capture" disabled={!cameraReady && !useCanvasPreview}>
                     📸 Capture
@@ -657,15 +666,34 @@ const InspectionPage = () => {
         )}
 
         {mode === 'upload' && !capturedImage && (
-           <div className="upload-section">
-             <input type="file" onChange={handleFileUpload} accept="image/*" />
-             <p>Select an image to inspect</p>
-           </div>
+          <div className="upload-section">
+            <input type="file" onChange={handleFileUpload} accept="image/*" />
+            <p>Select an image to inspect</p>
+          </div>
         )}
 
         {capturedImage && result && (
           <div className={`result-card ${result.classification}`}>
             <h2>{result.classification.toUpperCase()}</h2>
+
+            {result.classification === 'reject' && (
+              <div style={{ margin: '10px 0', textAlign: 'center' }}>
+                <p style={{ margin: 0 }}>Identified as:</p>
+                <h3 style={{ margin: '5px 0' }}>{result.predicted_class}</h3>
+
+                {references.find(r => r.class === result.predicted_class)?.path && (
+                  <div style={{ marginTop: '10px' }}>
+                    <p style={{ fontSize: '0.8em', color: '#666' }}>Reference for {result.predicted_class}:</p>
+                    <img
+                      src={references.find(r => r.class === result.predicted_class).path}
+                      alt={result.predicted_class}
+                      style={{ width: '100px', height: '100px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #ccc' }}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             <p>Confidence: {(result.confidence * 100).toFixed(1)}%</p>
             <button onClick={resetCapture} className="btn-secondary">Next</button>
           </div>
